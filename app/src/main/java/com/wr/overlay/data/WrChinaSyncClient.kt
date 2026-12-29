@@ -1,6 +1,8 @@
 package com.wr.overlay.data
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -9,6 +11,14 @@ import java.net.URL
 class WrChinaSyncClient(private val context: Context) {
 
     private val cacheFile = File(context.filesDir, "wrchina_snapshot.json")
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun fetchAsync(snapshotUrl: String, onResult: (JSONObject?) -> Unit) {
+        Thread {
+            val result = fetchAndCache(snapshotUrl)
+            mainHandler.post { onResult(result) }
+        }.start()
+    }
 
     fun fetchAndCache(snapshotUrl: String): JSONObject? {
         return try {
