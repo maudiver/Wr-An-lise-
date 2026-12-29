@@ -60,7 +60,7 @@ class OverlayService : Service() {
         loadChampionsJson()
         val profilesRaw = readAssetOrNull("champion_profiles.json")
         val catalogRaw = readAssetOrNull("item_catalog.json")
-        engine = RecommendationEngine(profilesRaw, catalogRaw)
+        engine = RecommendationEngine()
 
         // Sincroniza com o GitHub em segundo plano
         syncClient = WrChinaSyncClient(this)
@@ -311,52 +311,36 @@ class OverlayService : Service() {
     }
 
     private fun renderBuildIcons() {
-        resultContainer.removeAllViews()
-        val plan = engine.generateDraftPlan(myChampion, currentLane, myAllies, enemies)
+    resultContainer.removeAllViews()
+    val plan = engine.generateDraftPlan(myChampion, myAllies, enemies)
 
-        // Core
-        val coreTitle = TextView(this).apply {
-            text = "CORE (${plan.archetype})"
-            setTextColor(Color.parseColor("#93C5FD"))
-            textSize = 10f
-        }
-        resultContainer.addView(coreTitle)
-
-        val coreRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 4, 0, 8)
-        }
-        plan.coreIcons.forEach { coreRow.addView(createItemIconView(it)) }
-        resultContainer.addView(coreRow)
-
-        // Situacionais
-        if (plan.situationalIcons.isNotEmpty()) {
-            val sitTitle = TextView(this).apply {
-                text = "SITUACIONAIS"
-                setTextColor(Color.parseColor("#FCD34D"))
-                textSize = 10f
-            }
-            resultContainer.addView(sitTitle)
-
-            val sitRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 4, 0, 8)
-            }
-            plan.situationalIcons.forEach { sitRow.addView(createItemIconView(it)) }
-            resultContainer.addView(sitRow)
-        }
-
-        val info = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 10f
-            text = buildString {
-                appendLine("Evitar: ${plan.avoidItems.joinToString("; ")}")
-                appendLine("Rota: ${plan.laneOrderNote}")
-                append("Pré-obj: ${plan.preObjectiveNote}")
-            }
-        }
-        resultContainer.addView(info)
+    val coreTitle = TextView(this).apply {
+        text = "BUILD ($currentLane)"
+        setTextColor(Color.parseColor("#93C5FD"))
+        textSize = 10f
     }
+    resultContainer.addView(coreTitle)
+
+    val coreRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, 4, 0, 8)
+    }
+    plan.coreIcons.forEach { coreRow.addView(createItemIconView(it)) }
+    resultContainer.addView(coreRow)
+
+    val info = TextView(this).apply {
+        setTextColor(Color.WHITE)
+        textSize = 10f
+        text = buildString {
+            appendLine("1º Buy: ${plan.laneFirstBuy.joinToString(" • ")}")
+            appendLine("Evitar: ${plan.avoidItems.joinToString("; ")}")
+            appendLine("Runas: ${plan.runeTip}")
+            append("Pré-obj: ${plan.preObjectiveTip}")
+        }
+    }
+    resultContainer.addView(info)
+}
+
 
     private fun createItemIconView(item: ItemIcon): View {
         val wrapper = LinearLayout(this).apply {
