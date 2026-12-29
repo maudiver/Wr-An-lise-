@@ -1,53 +1,82 @@
 package com.wr.overlay.engine
 
-data class EnemyProfile(
+data class ItemIcon(
     val name: String,
-    val tags: Set<String> // ex: "heavy_heal", "heavy_ap_burst", "engage_tank"
+    val iconKey: String,   // ex: "item_echoes_of_helia" para res/drawable/
+    val shortLabel: String,
+    val colorHex: String
 )
 
-data class BuildPlan(
+data class DraftBuildPlan(
+    val coreIcons: List<ItemIcon>,
     val laneFirstBuy: List<String>,
-    val firstSkirmish: List<String>,
-    val keystone: String,
-    val runeAdjustments: List<String>,
-    val preObjectiveTips: List<String>
+    val avoidItems: List<String>,
+    val runeTip: String,
+    val preObjectiveTip: String
 )
 
 class RecommendationEngine {
 
-    fun generatePlan(
-        enemies: List<EnemyProfile>,
-        baseLane: List<String>,
-        baseSkirmish: List<String>,
-        baseKeystone: String
-    ): BuildPlan {
-        val laneItems = baseLane.toMutableList()
-        val skirmishItems = baseSkirmish.toMutableList()
-        val runeTips = mutableListOf<String>()
-        val objectiveTips = mutableListOf<String>()
+    private val healChamps = setOf("Soraka", "Aatrox", "Dr. Mundo", "Vladimir", "Warwick", "Swain", "Yuumi", "Nami", "Sona", "Milio")
+    private val apBurstChamps = setOf("Ahri", "Syndra", "Lux", "Vex", "Katarina", "Evelynn", "Fizz", "Brand", "Hwei", "Orianna", "Veigar", "Annie")
+    private val engageChamps = setOf("Nautilus", "Leona", "Alistar", "Rell", "Blitzcrank", "Malphite", "Rakan", "Jarvan IV", "Amumu", "Thresh")
+    private val antiHealAllies = setOf("Brand", "Morgana", "Zyra", "Singed", "Varus", "Katarina")
 
-        val healCount = enemies.count { "heavy_heal" in it.tags }
-        val apBurstCount = enemies.count { "heavy_ap_burst" in it.tags }
-        val engageCount = enemies.count { "engage_tank" in it.tags }
+    fun generateDraftPlan(
+        myChampion: String,
+        myAllies: Set<String>,
+        enemies: Set<String>
+    ): DraftBuildPlan {
+        val core = mutableListOf(
+            ItemIcon("Foice Espectral", "item_spectral_sickle", "SUP", "#0284C7"),
+            ItemIcon("Botas da Lucidez", "item_lucidity_boots", "BOTA", "#4F46E5"),
+            ItemIcon("Ecos de Helia", "item_echoes_of_helia", "HEL", "#0D9488")
+        )
+        val laneBuy = mutableListOf("Item de suporte + Bota base")
+        val avoid = mutableListOf<String>()
 
-        if (healCount >= 2) {
-            laneItems.add("Orbe do Esquecimento (corta-cura cedo)")
-        }
-        if (apBurstCount >= 3) {
-            runeTips.add("Priorize Orbe Anulador / resistência mágica na bota")
-        }
-        if (engageCount >= 2) {
-            objectiveTips.add("Chegue 35–40s antes no rio e warde da distância; evite facecheck.")
+        val enemyHealCount = enemies.count { it in healChamps }
+        val enemyApCount = enemies.count { it in apBurstChamps }
+        val enemyEngageCount = enemies.count { it in engageChamps }
+        val allyAlreadyAppliesAntiHeal = myAllies.any { it in antiHealAllies }
+
+        if (enemyHealCount >= 2 && !allyAlreadyAppliesAntiHeal) {
+            core.add(ItemIcon("Orbe do Esquecimento", "item_oblivion_orb", "C-CUR", "#DC2626"))
+            laneBuy.add("Orbe do Esquecimento cedo")
+        } else if (enemyHealCount >= 2 && allyAlreadyAppliesAntiHeal) {
+            avoid.add("Corta-cura (seu time já aplica bem em área)")
+            core.add(ItemIcon("Turíbulo Ardente", "item_ardent_censer", "TUR", "#D97706"))
         } else {
-            objectiveTips.add("Ajude a puxar a rota do meio/bot antes de rotacionar para o primeiro dragão.")
+            core.add(ItemIcon("Cajado Água Fluente", "item_staff_of_flowing_water", "CAF", "#2563EB"))
         }
 
-        return BuildPlan(
-            laneFirstBuy = laneItems,
-            firstSkirmish = skirmishItems,
-            keystone = baseKeystone,
-            runeAdjustments = runeTips.ifEmpty { listOf("Manter runas padrão Top 30 CN") },
-            preObjectiveTips = objectiveTips
+        if (enemyApCount >= 3) {
+            core[1] = ItemIcon("Passos de Mercúrio", "item_mercury_treads", "MR", "#7C3AED")
+            avoid.add("Botas de Armadura / foco em Armadura")
+        } else if (enemyEngageCount >= 2) {
+            core.add(ItemIcon("Redenção", "item_redemption", "RED", "#16A34A"))
+        } else {
+            core.add(ItemIcon("Convergência de Zeke", "item_zekes", "ZEK", "#475569"))
+        }
+
+        val runeTip = when {
+            enemyApCount >= 3 -> "Orbe Anulador + resistência mágica"
+            enemyEngageCount >= 2 -> "Guardião / Osso Revestido contra burst de engage"
+            else -> "Aery padrão + Fonte da Vida"
+        }
+
+        val preObjective = if (enemyEngageCount >= 2) {
+            "Chegue 35–40s antes no dragão e warde da distância; não dê facecheck."
+        } else {
+            "Ajude a puxar a wave do mid/bot antes de rotacionar para o 1º objetivo."
+        }
+
+        return DraftBuildPlan(
+            coreIcons = core.take(5),
+            laneFirstBuy = laneBuy,
+            avoidItems = avoid.ifEmpty { listOf("Nenhum conflito crítico de item no seu time") },
+            runeTip = "$myChampion: $runeTip",
+            preObjectiveTip = preObjective
         )
     }
 }
