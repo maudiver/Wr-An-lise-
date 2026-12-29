@@ -1,0 +1,7 @@
+{
+  "Baron": ["Aatrox", "Ambessa", "Camille", "Cho'Gath", "Darius", "Dr. Mundo", "Fiora", "Garen", "Gnar", "Gragas", "Gwen", "Irelia", "Jax", "Jayce", "K'Sante", "Kalista", "Kayle", "Kennen", "Malphite", "Maokai", "Mordekaiser", "Nasus", "Olaf", "Ornn", "Poppy", "Renekton", "Riven", "Rumble", "Sett", "Shen", "Singed", "Sion", "Teemo", "Tryndamere", "Urgot", "Vladimir", "Volibear", "Warwick", "Wukong", "Yasuo", "Yone"],
+  "Jungle": ["Amumu", "Diana", "Ekko", "Evelynn", "Fiddlesticks", "Graves", "Hecarim", "Jarvan IV", "Kayn", "Kha'Zix", "Kindred", "Lee Sin", "Lillia", "Master Yi", "Nidalee", "Nocturne", "Nunu & Willump", "Pantheon", "Rammus", "Rek'Sai", "Rengar", "Shyvana", "Skarner", "Sylas", "Talon", "Vi", "Viego", "Xin Zhao", "Zed"],
+  "Mid": ["Ahri", "Akali", "Akshan", "Annie", "Aurelion Sol", "Aurora", "Brand", "Corki", "Fizz", "Galio", "Heimerdinger", "Hwei", "Kassadin", "Katarina", "Lissandra", "Lux", "Mel", "Morgana", "Norra", "Orianna", "Ryze", "Swain", "Syndra", "Taliyah", "Twisted Fate", "Veigar", "Vel'Koz", "Vex", "Viktor", "Ziggs", "Zoe", "Zyra"],
+  "Duo": ["Ashe", "Caitlyn", "Draven", "Ezreal", "Jhin", "Jinx", "Kai'Sa", "Kog'Maw", "Lucian", "Miss Fortune", "Nilah", "Samira", "Sivir", "Smolder", "Tristana", "Twitch", "Varus", "Vayne", "Xayah", "Yunara", "Zeri"],
+  "Suporte": ["Alistar", "Bard", "Blitzcrank", "Braum", "Janna", "Karma", "Leona", "Lulu", "Milio", "Nami", "Nautilus", "Pyke", "Rakan", "Rell", "Senna", "Seraphine", "Sona", "Soraka", "Thresh", "Yuumi", "Zilean"]
+}
