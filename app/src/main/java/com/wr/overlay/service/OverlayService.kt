@@ -21,6 +21,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.wr.overlay.data.WrChinaSyncClient
 import com.wr.overlay.engine.ItemIcon
 import com.wr.overlay.engine.RecommendationEngine
 import org.json.JSONObject
@@ -34,6 +35,10 @@ class OverlayService : Service() {
     private lateinit var resultContainer: LinearLayout
     private lateinit var statusText: TextView
 
+    private lateinit var syncClient: WrChinaSyncClient
+    private val snapshotUrl =
+        "https://raw.githubusercontent.com/maudiver/Wr-An-lise-/main/app/src/main/assets/wrchina_snapshot.json"
+
     private val championsByLane = mutableMapOf<String, List<String>>()
     private val myAllies = mutableSetOf<String>()
     private val enemies = mutableSetOf<String>()
@@ -41,15 +46,30 @@ class OverlayService : Service() {
     private var currentTab = "ENEMY" // "ME", "ALLY", "ENEMY"
     private var currentLane = "Suporte"
     private var isExpanded = false
+    private var activePatch = "7.3i"
 
-    private val engine = RecommendationEngine()
+    private lateinit var engine: RecommendationEngine
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         startForeground(1, createNotification())
+
+        // Carrega os JSONs locais primeiro (para funcionar offline)
         loadChampionsJson()
+        val profilesRaw = readAssetOrNull("champion_profiles.json")
+        val catalogRaw = readAssetOrNull("item_catalog.json")
+        engine = RecommendationEngine(profilesRaw, catalogRaw)
+
+        // Sincroniza com o GitHub em segundo plano
+        syncClient = WrChinaSyncClient(this)
+        syncClient.loadCached()?.let { applySnapshot(it) }
+        syncClient.fetchAsync(snapshotUrl) { remoteSnapshot ->
+            if (remoteSnapshot != null) {
+                applySnapshot(remoteSnapshot)
+            }
+        }
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -140,6 +160,28 @@ class OverlayService : Service() {
         windowManager.addView(rootContainer, params)
     }
 
+    private fun applySnapshot(json: JSONObject) {
+        val lanesObj = json.optJSONObject("champions_by_lane") ?: return
+        val updated = mutableMapOf<String, List<String>>()
+
+        lanesObj.keys().forEach { lane ->
+            val arr = lanesObj.optJSONArray(lane) ?: return@forEach
+            updated[lane] = List(arr.length()) { idx -> arr.getString(idx) }
+        }
+
+        if (updated.isNotEmpty()) {
+            championsByLane.clear()
+            championsByLane.putAll(updated)
+            activePatch = json.optString("patch", activePatch)
+            if (::champListContainer.isInitialized) {
+                renderChampionButtons()
+            }
+            if (::statusText.isInitialized) {
+                updateStatus()
+            }
+        }
+    }
+
     private fun buildPanel(): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -199,13 +241,27 @@ class OverlayService : Service() {
         champScroll.addView(champListContainer)
         box.addView(champScroll)
 
-        // Botão gerar build
+        // Botões de ação
+        val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val btnGenerate = Button(this).apply {
-            text = "Gerar Build (Ícones)"
+            text = "Gerar Build"
             textSize = 11f
             setOnClickListener { renderBuildIcons() }
         }
-        box.addView(btnGenerate)
+        val btnClear = Button(this).apply {
+            text = "Limpar"
+            textSize = 11f
+            setOnClickListener {
+                myAllies.clear()
+                enemies.clear()
+                resultContainer.removeAllViews()
+                updateStatus()
+                renderChampionButtons()
+            }
+        }
+        actionRow.addView(btnGenerate, LinearLayout.LayoutParams(0, 96, 2f))
+        actionRow.addView(btnClear, LinearLayout.LayoutParams(0, 96, 1f))
+        box.addView(actionRow)
 
         resultContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -235,8 +291,14 @@ class OverlayService : Service() {
                     setOnClickListener {
                         when (currentTab) {
                             "ME" -> myChampion = champ
-                            "ALLY" -> if (!myAllies.add(champ)) myAllies.remove(champ)
-                            else -> if (!enemies.add(champ)) enemies.remove(champ)
+                            "ALLY" -> {
+                                if (champ in myAllies) myAllies.remove(champ)
+                                else if (myAllies.size < 4) myAllies.add(champ)
+                            }
+                            else -> {
+                                if (champ in enemies) enemies.remove(champ)
+                                else if (enemies.size < 5) enemies.add(champ)
+                            }
                         }
                         updateStatus()
                         renderChampionButtons()
@@ -250,26 +312,47 @@ class OverlayService : Service() {
 
     private fun renderBuildIcons() {
         resultContainer.removeAllViews()
-        val plan = engine.generateDraftPlan(myChampion, myAllies, enemies)
+        val plan = engine.generateDraftPlan(myChampion, currentLane, myAllies, enemies)
 
-        // Ícones lado a lado
-        val iconRow = LinearLayout(this).apply {
+        // Core
+        val coreTitle = TextView(this).apply {
+            text = "CORE (${plan.archetype})"
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 10f
+        }
+        resultContainer.addView(coreTitle)
+
+        val coreRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 8, 0, 8)
+            setPadding(0, 4, 0, 8)
         }
-        plan.coreIcons.forEach { item ->
-            iconRow.addView(createItemIconView(item))
+        plan.coreIcons.forEach { coreRow.addView(createItemIconView(it)) }
+        resultContainer.addView(coreRow)
+
+        // Situacionais
+        if (plan.situationalIcons.isNotEmpty()) {
+            val sitTitle = TextView(this).apply {
+                text = "SITUACIONAIS"
+                setTextColor(Color.parseColor("#FCD34D"))
+                textSize = 10f
+            }
+            resultContainer.addView(sitTitle)
+
+            val sitRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 4, 0, 8)
+            }
+            plan.situationalIcons.forEach { sitRow.addView(createItemIconView(it)) }
+            resultContainer.addView(sitRow)
         }
-        resultContainer.addView(iconRow)
 
         val info = TextView(this).apply {
             setTextColor(Color.WHITE)
-            textSize = 11f
+            textSize = 10f
             text = buildString {
-                appendLine("1º Buy: ${plan.laneFirstBuy.joinToString(" • ")}")
                 appendLine("Evitar: ${plan.avoidItems.joinToString("; ")}")
-                appendLine("Runas: ${plan.runeTip}")
-                append("Pré-obj: ${plan.preObjectiveTip}")
+                appendLine("Rota: ${plan.laneOrderNote}")
+                append("Pré-obj: ${plan.preObjectiveNote}")
             }
         }
         resultContainer.addView(info)
@@ -286,19 +369,18 @@ class OverlayService : Service() {
         if (resId != 0) {
             val img = ImageView(this).apply {
                 setImageResource(resId)
-                layoutParams = LinearLayout.LayoutParams(88, 88)
+                layoutParams = LinearLayout.LayoutParams(84, 84)
             }
             wrapper.addView(img)
         } else {
-            // Fallback visual até adicionar o PNG em res/drawable/
             val badge = TextView(this).apply {
                 text = item.shortLabel
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 textSize = 10f
                 typeface = Typeface.DEFAULT_BOLD
-                width = 88
-                height = 88
+                width = 84
+                height = 84
                 background = GradientDrawable().apply {
                     cornerRadius = 14f
                     setColor(Color.parseColor(item.colorHex))
@@ -318,15 +400,23 @@ class OverlayService : Service() {
     }
 
     private fun updateStatus() {
-        statusText.text = "Eu: $myChampion | Aliados: ${myAllies.size}/4 | Inimigos: ${enemies.size}/5"
+        statusText.text = "Patch $activePatch | Eu: $myChampion | Aliados: ${myAllies.size}/4 | Inimigos: ${enemies.size}/5"
     }
 
     private fun loadChampionsJson() {
-        val raw = assets.open("champions_by_lane.json").bufferedReader().use { it.readText() }
+        val raw = readAssetOrNull("champions_by_lane.json") ?: return
         val json = JSONObject(raw)
         json.keys().forEach { lane ->
             val arr = json.getJSONArray(lane)
             championsByLane[lane] = List(arr.length()) { arr.getString(it) }
+        }
+    }
+
+    private fun readAssetOrNull(fileName: String): String? {
+        return try {
+            assets.open(fileName).bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            null
         }
     }
 
