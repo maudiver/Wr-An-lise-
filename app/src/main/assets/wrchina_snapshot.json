@@ -1,0 +1,38 @@
+{
+  "patch": "7.3i",
+  "icons_base_url": "https://raw.githubusercontent.com/maudiver/Wr-An-lise-/main/app/src/main/assets/icons/",
+  "champions_by_lane": {
+    "Baron": ["Aatrox", "Darius", "Garen", "Mordekaiser"],
+    "Jungle": ["Lee Sin", "Viego", "Amumu"],
+    "Mid": ["Ahri", "Syndra", "Yasuo"],
+    "Duo": ["Jinx", "Kai'Sa", "Ezreal"],
+    "Suporte": ["Nami", "Thresh", "Leona"]
+  },
+  "champion_threats": {
+    "Soraka": ["heavy_heal"],
+    "Aatrox": ["heavy_heal", "ad_burst"],
+    "Syndra": ["ap_burst"],
+    "Lux": ["ap_burst"],
+    "Leona": ["cc_lockdown"]
+  },
+  "builds": {
+    "Jinx": {
+      "core": [
+        { "id": "berserker", "name": "Grevas", "iconKey": "item_berserker_greaves", "short": "ATK", "color": "#B45309" },
+        { "id": "ie", "name": "Gume Inf.", "iconKey": "item_infinity_edge", "short": "CRIT", "color": "#92400E" },
+        { "id": "runaan", "name": "Furacão", "iconKey": "item_runaans", "short": "HUR", "color": "#D97706" }
+      ],
+      "anti_heal": { "id": "mortal", "name": "Lembrete", "iconKey": "item_mortal_reminder", "short": "GW", "color": "#DC2626" },
+      "avoid": ["Full AP", "Tanque puro"]
+    },
+    "Nami": {
+      "core": [
+        { "id": "sickle", "name": "Foice", "iconKey": "item_spectral_sickle", "short": "SUP", "color": "#0284C7" },
+        { "id": "lucidity", "name": "Lucidez", "iconKey": "item_lucidity_boots", "short": "CDR", "color": "#4F46E5" },
+        { "id": "helia", "name": "Helia", "iconKey": "item_echoes_of_helia", "short": "HEL", "color": "#0D9488" }
+      ],
+      "anti_heal": { "id": "orb", "name": "Orbe", "iconKey": "item_oblivion_orb", "short": "GW", "color": "#DC2626" },
+      "avoid": ["Letalidade", "Dano explosivo"]
+    }
+  }
+}
