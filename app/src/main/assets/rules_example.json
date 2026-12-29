@@ -1,0 +1,30 @@
+{
+  "champion": "Nami",
+  "role": "Support",
+  "patch": "7.3i",
+  "base_top30": {
+    "lane_first_buy": ["Foice Espectral", "Botas da Lucidez"],
+    "first_skirmish": ["Ecos de Helia", "Redenção"],
+    "runes": {
+      "keystone": "Invocar Aery",
+      "primary": ["Orbe Anulador", "Crescimento Excessivo", "Tempestade Crescente"],
+      "secondary": ["Fonte da Vida"]
+    }
+  },
+  "overrides": {
+    "heavy_heal": {
+      "min_enemies": 2,
+      "lane_swap": "Orbe do Esquecimento",
+      "note": "Segure o W para cortar cura na troca do nível 3."
+    },
+    "heavy_ap_burst": {
+      "min_enemies": 3,
+      "rune_swap": { "primary_1": "Orbe Anulador" },
+      "boot_swap": "Passos de Mercúrio"
+    },
+    "engage_tank": {
+      "min_enemies": 2,
+      "pre_objective_tip": "Ward recuada na moita do rio 40s antes; não dê facecheck."
+    }
+  }
+}
