@@ -7,32 +7,51 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import com.wr.overlay.engine.EnemyProfile
+import com.wr.overlay.engine.ItemIcon
 import com.wr.overlay.engine.RecommendationEngine
+import org.json.JSONObject
 
 class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var container: LinearLayout
-    private lateinit var cardView: TextView
+    private lateinit var rootContainer: LinearLayout
+    private lateinit var panel: LinearLayout
+    private lateinit var champListContainer: LinearLayout
+    private lateinit var resultContainer: LinearLayout
+    private lateinit var statusText: TextView
+
+    private val championsByLane = mutableMapOf<String, List<String>>()
+    private val myAllies = mutableSetOf<String>()
+    private val enemies = mutableSetOf<String>()
+    private var myChampion: String = "Nami"
+    private var currentTab = "ENEMY" // "ME", "ALLY", "ENEMY"
+    private var currentLane = "Suporte"
     private var isExpanded = false
+
+    private val engine = RecommendationEngine()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         startForeground(1, createNotification())
+        loadChampionsJson()
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-
         val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -48,33 +67,35 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 40
-            y = 220
+            x = 24
+            y = 180
         }
 
-        container = LinearLayout(this).apply {
+        rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
+        // Bolha REDONDA
         val bubble = TextView(this).apply {
             text = "WR"
+            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1E3A8A"))
-            setPadding(28, 22, 28, 22)
-            textSize = 14f
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            width = 132
+            height = 132
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#1D4ED8"))
+                setStroke(4, Color.parseColor("#93C5FD"))
+            }
         }
 
-        cardView = TextView(this).apply {
-            visibility = View.GONE
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#E6111827"))
-            setPadding(28, 24, 28, 24)
-            textSize = 12f
-            text = buildSampleText()
-        }
+        panel = buildPanel()
+        panel.visibility = View.GONE
 
-        container.addView(bubble)
-        container.addView(cardView)
+        rootContainer.addView(bubble)
+        rootContainer.addView(panel)
 
         bubble.setOnTouchListener(object : View.OnTouchListener {
             private var initialX = 0
@@ -100,14 +121,14 @@ class OverlayService : Service() {
                             moved = true
                             params.x = initialX + dx
                             params.y = initialY + dy
-                            windowManager.updateViewLayout(container, params)
+                            windowManager.updateViewLayout(rootContainer, params)
                         }
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
                         if (!moved) {
                             isExpanded = !isExpanded
-                            cardView.visibility = if (isExpanded) View.VISIBLE else View.GONE
+                            panel.visibility = if (isExpanded) View.VISIBLE else View.GONE
                         }
                         return true
                     }
@@ -116,29 +137,196 @@ class OverlayService : Service() {
             }
         })
 
-        windowManager.addView(container, params)
+        windowManager.addView(rootContainer, params)
     }
 
-    private fun buildSampleText(): String {
-        val engine = RecommendationEngine()
-        val enemies = listOf(
-            EnemyProfile("Soraka", setOf("heavy_heal")),
-            EnemyProfile("Aatrox", setOf("heavy_heal")),
-            EnemyProfile("Nautilus", setOf("engage_tank")),
-            EnemyProfile("Leona", setOf("engage_tank")),
-            EnemyProfile("Ezreal", emptySet())
-        )
-        val plan = engine.generatePlan(
-            enemies = enemies,
-            baseLane = listOf("Foice Espectral", "Botas da Lucidez"),
-            baseSkirmish = listOf("Ecos de Helia", "Redenção"),
-            baseKeystone = "Invocar Aery"
-        )
-        return buildString {
-            appendLine("Rota (1º buy): ${plan.laneFirstBuy.joinToString(" • ")}")
-            appendLine("1º Confronto: ${plan.firstSkirmish.joinToString(" • ")}")
-            appendLine("Runas: ${plan.keystone} | ${plan.runeAdjustments.joinToString("; ")}")
-            append("Pré-objetivo: ${plan.preObjectiveTips.joinToString(" ")}")
+    private fun buildPanel(): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 20, 24, 20)
+            background = GradientDrawable().apply {
+                cornerRadius = 24f
+                setColor(Color.parseColor("#EB0F172A"))
+                setStroke(2, Color.parseColor("#334155"))
+            }
+            layoutParams = LinearLayout.LayoutParams(780, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+
+        statusText = TextView(this).apply {
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 11f
+            setPadding(0, 0, 0, 8)
+        }
+        box.addView(statusText)
+
+        // Abas do Draft
+        val tabsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("ME" to "Eu", "ALLY" to "Aliados", "ENEMY" to "Inimigos").forEach { (key, label) ->
+            val btn = Button(this).apply {
+                text = label
+                textSize = 10f
+                setOnClickListener {
+                    currentTab = key
+                    renderChampionButtons()
+                }
+            }
+            tabsRow.addView(btn, LinearLayout.LayoutParams(0, 96, 1f))
+        }
+        box.addView(tabsRow)
+
+        // Filtros por rota
+        val laneScroll = HorizontalScrollView(this)
+        val lanesRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Baron", "Jungle", "Mid", "Duo", "Suporte").forEach { lane ->
+            val btn = Button(this).apply {
+                text = lane
+                textSize = 10f
+                setOnClickListener {
+                    currentLane = lane
+                    renderChampionButtons()
+                }
+            }
+            lanesRow.addView(btn)
+        }
+        laneScroll.addView(lanesRow)
+        box.addView(laneScroll)
+
+        // Lista rolável de campeões
+        val champScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 300)
+        }
+        champListContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        champScroll.addView(champListContainer)
+        box.addView(champScroll)
+
+        // Botão gerar build
+        val btnGenerate = Button(this).apply {
+            text = "Gerar Build (Ícones)"
+            textSize = 11f
+            setOnClickListener { renderBuildIcons() }
+        }
+        box.addView(btnGenerate)
+
+        resultContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 8, 0, 0)
+        }
+        box.addView(resultContainer)
+
+        updateStatus()
+        renderChampionButtons()
+        return box
+    }
+
+    private fun renderChampionButtons() {
+        champListContainer.removeAllViews()
+        val list = championsByLane[currentLane].orEmpty()
+        list.chunked(3).forEach { rowChamps ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowChamps.forEach { champ ->
+                val selected = when (currentTab) {
+                    "ME" -> myChampion == champ
+                    "ALLY" -> champ in myAllies
+                    else -> champ in enemies
+                }
+                val btn = Button(this).apply {
+                    text = if (selected) "✓ $champ" else champ
+                    textSize = 9f
+                    setOnClickListener {
+                        when (currentTab) {
+                            "ME" -> myChampion = champ
+                            "ALLY" -> if (!myAllies.add(champ)) myAllies.remove(champ)
+                            else -> if (!enemies.add(champ)) enemies.remove(champ)
+                        }
+                        updateStatus()
+                        renderChampionButtons()
+                    }
+                }
+                row.addView(btn, LinearLayout.LayoutParams(0, 88, 1f))
+            }
+            champListContainer.addView(row)
+        }
+    }
+
+    private fun renderBuildIcons() {
+        resultContainer.removeAllViews()
+        val plan = engine.generateDraftPlan(myChampion, myAllies, enemies)
+
+        // Ícones lado a lado
+        val iconRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 8, 0, 8)
+        }
+        plan.coreIcons.forEach { item ->
+            iconRow.addView(createItemIconView(item))
+        }
+        resultContainer.addView(iconRow)
+
+        val info = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            text = buildString {
+                appendLine("1º Buy: ${plan.laneFirstBuy.joinToString(" • ")}")
+                appendLine("Evitar: ${plan.avoidItems.joinToString("; ")}")
+                appendLine("Runas: ${plan.runeTip}")
+                append("Pré-obj: ${plan.preObjectiveTip}")
+            }
+        }
+        resultContainer.addView(info)
+    }
+
+    private fun createItemIconView(item: ItemIcon): View {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(6, 0, 6, 0)
+        }
+
+        val resId = resources.getIdentifier(item.iconKey, "drawable", packageName)
+        if (resId != 0) {
+            val img = ImageView(this).apply {
+                setImageResource(resId)
+                layoutParams = LinearLayout.LayoutParams(88, 88)
+            }
+            wrapper.addView(img)
+        } else {
+            // Fallback visual até adicionar o PNG em res/drawable/
+            val badge = TextView(this).apply {
+                text = item.shortLabel
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                width = 88
+                height = 88
+                background = GradientDrawable().apply {
+                    cornerRadius = 14f
+                    setColor(Color.parseColor(item.colorHex))
+                }
+            }
+            wrapper.addView(badge)
+        }
+
+        val label = TextView(this).apply {
+            text = item.name.take(9)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 8f
+            gravity = Gravity.CENTER
+        }
+        wrapper.addView(label)
+        return wrapper
+    }
+
+    private fun updateStatus() {
+        statusText.text = "Eu: $myChampion | Aliados: ${myAllies.size}/4 | Inimigos: ${enemies.size}/5"
+    }
+
+    private fun loadChampionsJson() {
+        val raw = assets.open("champions_by_lane.json").bufferedReader().use { it.readText() }
+        val json = JSONObject(raw)
+        json.keys().forEach { lane ->
+            val arr = json.getJSONArray(lane)
+            championsByLane[lane] = List(arr.length()) { arr.getString(it) }
         }
     }
 
@@ -153,22 +341,22 @@ class OverlayService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
             return Notification.Builder(this, channelId)
                 .setContentTitle("WR Análise ativo")
-                .setContentText("Bolha flutuante em execução")
+                .setContentText("Bolha redonda pronta para o Draft")
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .build()
         }
         @Suppress("DEPRECATION")
         return Notification.Builder(this)
             .setContentTitle("WR Análise ativo")
-            .setContentText("Bolha flutuante em execução")
+            .setContentText("Bolha redonda pronta para o Draft")
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .build()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        if (::container.isInitialized) {
-            windowManager.removeView(container)
+        if (::rootContainer.isInitialized) {
+            windowManager.removeView(rootContainer)
         }
     }
 }
