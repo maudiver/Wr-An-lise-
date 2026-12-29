@@ -1,4 +1,4 @@
-name: Analyser WR
+name: Build APK
 
 on:
   push:
@@ -14,16 +14,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configurar Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Permissão no gradlew
-        run: chmod +x gradlew
+      - name: Configurar Gradle Wrapper
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Garantir gradlew executável
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 8.5 --distribution-type bin
+          fi
+          chmod +x gradlew
 
       - name: Compilar APK Debug
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
